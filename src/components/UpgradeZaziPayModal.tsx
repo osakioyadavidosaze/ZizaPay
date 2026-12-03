@@ -54,6 +54,12 @@ export function UpgradeZaziPayModal({
     const amount = PLAN_PRICES[plan];
 
     try {
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+      if (userError) throw userError;
+
       // Record a pending payment row first.
       await supabase.from("zazipay_payments").insert({
         business_id: business.id,
@@ -65,7 +71,7 @@ export function UpgradeZaziPayModal({
 
       await startPaystack({
         key: PAYSTACK_PUBLIC_KEY,
-        email: business.email ?? `${business.owner_id}@zazipay.local`,
+        email: user?.email || "shop@zazipay.app",
         amount: nairaToKobo(amount),
         currency: "NGN",
         ref: reference,
@@ -76,10 +82,10 @@ export function UpgradeZaziPayModal({
             { display_name: "Business", variable_name: "business", value: business.business_name },
           ],
         },
-        callback: async (response: PaystackResponse) => {
-          await handleSuccess(response, reference);
+        callback: function (response: PaystackResponse): void {
+          void handleSuccess(response, reference);
         },
-        onClose: () => {
+        onClose: function (): void {
           setLoading(false);
         },
       });
