@@ -77,7 +77,7 @@ export function UpgradeZaziPayModal({
           ],
         },
         callback: async (response: PaystackResponse) => {
-          await handleSuccess(response, reference, amount);
+          await handleSuccess(response, reference);
         },
         onClose: () => {
           setLoading(false);
@@ -92,35 +92,31 @@ export function UpgradeZaziPayModal({
   async function handleSuccess(
     response: PaystackResponse,
     reference: string,
-    amount: number,
   ) {
     try {
-      // Update payment row.
-      await supabase
-        .from("zazipay_payments")
-        .update({
-          status: response.status === "success" ? "success" : "failed",
-          paystack_data: response,
-        })
-        .eq("reference", reference);
-
-      if (response.status === "success") {
-        const expires = new Date();
-        if (plan === "monthly") expires.setMonth(expires.getMonth() + 1);
-        else expires.setFullYear(expires.getFullYear() + 1);
-
+      if (response.status !== "success") {
         await supabase
-          .from("businesses")
-          .update({ plan, plan_expires_at: expires.toISOString() })
-          .eq("id", business.id);
-
-        setLoading(false);
-        onUpgraded?.();
-        onClose();
-      } else {
+          .from("zazipay_payments")
+          .update({ status: "failed", paystack_data: response })
+          .eq("reference", reference);
         setLoading(false);
         setError("Payment was not successful. Please try again.");
+        return;
       }
+
+      const verification = await fetch("/api/payments/paystack/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reference }),
+      });
+      const result = await verification.json();
+      if (!verification.ok) {
+        throw new Error(result.error || "Could not verify payment.");
+      }
+
+      setLoading(false);
+      onUpgraded?.();
+      onClose();
     } catch (e) {
       setLoading(false);
       setError(e instanceof Error ? e.message : "Failed to confirm payment.");

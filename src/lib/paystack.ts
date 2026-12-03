@@ -1,6 +1,5 @@
 export const PAYSTACK_PUBLIC_KEY =
-  process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY ??
-  "pk_live_00739a786949d26ae21d52a34cc729c6da82c801";
+  process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY?.trim() ?? "";
 
 export const PLAN_PRICES = {
   monthly: Number(process.env.NEXT_PUBLIC_ZIZA_PAID_PRICE_MONTHLY ?? 2000),
@@ -52,8 +51,10 @@ export function loadPaystack(): Promise<void> {
     script.src = "https://js.paystack.co/v1/inline.js";
     script.async = true;
     script.onload = () => resolve();
-    script.onerror = () =>
+    script.onerror = () => {
+      paystackScriptPromise = null;
       reject(new Error("Failed to load Paystack script."));
+    };
     document.body.appendChild(script);
   });
 
@@ -62,6 +63,16 @@ export function loadPaystack(): Promise<void> {
 
 /** Launch the Paystack inline checkout. */
 export async function startPaystack(config: PaystackConfig): Promise<void> {
+  if (!config.key) {
+    throw new Error(
+      "Paystack is not configured. Add NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY.",
+    );
+  }
+  if (!config.ref) throw new Error("Payment reference is required.");
+  if (!Number.isFinite(config.amount) || config.amount <= 0) {
+    throw new Error("Payment amount must be greater than zero.");
+  }
+
   await loadPaystack();
   const popup = window.PaystackPop;
   if (!popup) throw new Error("Paystack not available.");
