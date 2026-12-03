@@ -27,7 +27,27 @@ export async function updateSession(request: NextRequest) {
       },
     });
 
-    await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const path = request.nextUrl.pathname;
+    const isPublic =
+      path === "/" ||
+      path.startsWith("/login") ||
+      path.startsWith("/signup") ||
+      path === "/r";
+
+    if (!user && !isPublic) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      return NextResponse.redirect(url);
+    }
+
+    if (user && (path.startsWith("/login") || path.startsWith("/signup"))) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/dashboard";
+      return NextResponse.redirect(url);
+    }
   } catch (err) {
     console.error("Middleware session refresh skipped:", err);
   }
